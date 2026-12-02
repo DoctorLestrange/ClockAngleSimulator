@@ -8,6 +8,12 @@
   <a href="https://doctorlestrange.github.io/ClockAngleSimulator/">Open Live Web App &rarr;</a>
 </h3>
 
+<p>
+  <a href="https://doctorlestrange.github.io/ClockAngleSimulator/">
+    <img src="screenshot.png" alt="Clock Hand Angle Simulator showing 10:10 with a 115.0 degree obtuse angle" width="760">
+  </a>
+</p>
+
 </div>
 
 ---
@@ -92,6 +98,7 @@ ClockAngleSimulator/
 ├── LICENSE                       # MIT License
 ├── README.md                     # Project documentation
 ├── robots.txt                    # Search crawler directives and sitemap reference
+├── screenshot.png                # Application preview screenshot used in README
 └── sitemap.xml                   # XML sitemap for GitHub Pages URL
 ```
 
