@@ -4,11 +4,6 @@
 
 **An interactive, zero-dependency analog clock simulator for visualizing and calculating the exact angle between hour and minute hands.**
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-2575fc?style=for-the-badge&logo=githubpages&logoColor=white)](https://doctorlestrange.github.io/ClockAngleSimulator/)
-[![Deploy to GitHub Pages](https://github.com/doctorlestrange/ClockAngleSimulator/actions/workflows/deploy-pages.yml/badge.svg)](https://github.com/doctorlestrange/ClockAngleSimulator/actions/workflows/deploy-pages.yml)
-[![CI](https://github.com/doctorlestrange/ClockAngleSimulator/actions/workflows/ci.yml/badge.svg)](https://github.com/doctorlestrange/ClockAngleSimulator/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-008052.svg)](LICENSE)
-
 <h3>
   <a href="https://doctorlestrange.github.io/ClockAngleSimulator/">Open Live Web App &rarr;</a>
 </h3>
