@@ -1,0 +1,2688 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description"
+    content="Interactive analog clock simulator to visualize and calculate the smaller and reflex angles between hour and minute hands.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#fdfcfc" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f0f0f" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="https://doctorlestrange.github.io/ClockAngleSimulator/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Clock Hand Angle Simulator">
+  <meta property="og:description"
+    content="Interactive analog clock simulator to visualize and calculate the smaller and reflex angles between hour and minute hands.">
+  <meta property="og:url" content="https://doctorlestrange.github.io/ClockAngleSimulator/">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Clock Hand Angle Simulator">
+  <meta name="twitter:description"
+    content="Interactive analog clock simulator to visualize and calculate the smaller and reflex angles between hour and minute hands.">
+  <title>Clock Hand Angle Simulator</title>
+  <link rel="icon" type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23ffffff' stroke='%232575fc' stroke-width='5'/%3E%3Cpath d='M32 32V16M32 32l12 8' stroke='%230f172a' stroke-width='4.5' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='32' r='3.5' fill='%232575fc'/%3E%3C/svg%3E">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:ital,wght@0,300..700;1,300..700&family=Google+Sans+Code:ital,wght,MONO@0,300..700,0..1;1,300..700,0..1&display=swap">
+
+  <!-- Initialize embedded-frame detection and light/dark theme before first paint -->
+  <script>
+    (function initThemeAndFrameContext() {
+      'use strict';
+
+      var root = document.documentElement;
+
+      try {
+        if (window.self !== window.top) {
+          root.classList.add('is-embedded');
+        }
+      } catch (err) {
+        root.classList.add('is-embedded');
+      }
+
+      function syncBodyClass() {
+        if (!document.body) return;
+        var theme = root.getAttribute('data-theme');
+        if (theme === 'dark' || theme === 'light') {
+          document.body.classList.toggle('dark-mode', theme === 'dark');
+        }
+      }
+
+      function applyTheme(theme, lockToOverride) {
+        if (theme !== 'dark' && theme !== 'light') return;
+        if (lockToOverride) {
+          root.dataset.themeLocked = '1';
+        }
+        root.setAttribute('data-theme', theme);
+        syncBodyClass();
+      }
+
+      // Exposed for host integrations or manual testing
+      window.__syncClockTheme = applyTheme;
+
+      if (typeof MutationObserver === 'function') {
+        new MutationObserver(syncBodyClass).observe(root, {
+          attributes: true,
+          attributeFilter: ['data-theme']
+        });
+      }
+
+      document.addEventListener('DOMContentLoaded', syncBodyClass);
+
+      try {
+        var mediaQuery = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+        if (mediaQuery) {
+          var presetTheme = root.getAttribute('data-theme');
+          if (presetTheme === 'dark' || presetTheme === 'light') {
+            applyTheme(presetTheme, true);
+          } else {
+            applyTheme(mediaQuery.matches ? 'dark' : 'light', false);
+          }
+
+          var handleSchemeChange = function (event) {
+            if (root.dataset.themeLocked !== '1') {
+              applyTheme(event.matches ? 'dark' : 'light', false);
+            }
+          };
+
+          if (mediaQuery.addEventListener) {
+            mediaQuery.addEventListener('change', handleSchemeChange);
+          } else if (mediaQuery.addListener) {
+            mediaQuery.addListener(handleSchemeChange);
+          }
+        }
+      } catch (err) {
+        // Ignore matchMedia restrictions in older or locked-down contexts
+      }
+
+      window.addEventListener('message', function (event) {
+        var data = event && event.data;
+        if (!data || typeof data !== 'object') return;
+        if ((data.type === 'set-theme' || data.type === 'APPLY_THEME') &&
+          (data.theme === 'dark' || data.theme === 'light')) {
+          applyTheme(data.theme, true);
+        }
+      });
+    })();
+  </script>
+
+  <!-- Host iframe state bridge (no-op for persistence when running standalone) -->
+  <script>
+    (function initPageVaultBridge() {
+      'use strict';
+
+      if (window.pageVault) return;
+      window.__GEMINI_STATE_PRESERVER_INSTALLED__ = true;
+
+      var MAX_STATE_BYTES = 64 * 1024;
+      var POST_DEBOUNCE_MS = 100;
+      var MAX_ECHO_HISTORY = 8;
+
+      var stateMap = {};
+      var hostSnapshot = {};
+      var ready = false;
+      var resolveReady = null;
+      var readyPromise = new Promise(function (resolve) {
+        resolveReady = resolve;
+      });
+
+      var queuedOps = [];
+      var pendingEdits = {};
+      var restoreListeners = [];
+      var recentPayloads = [];
+      var postTimer = null;
+      var postPending = false;
+      var hasTrustedInput = false;
+
+      function isEmbedded() {
+        try {
+          return Boolean(window.parent && window.parent !== window);
+        } catch (err) {
+          return true;
+        }
+      }
+
+      function hasOwn(obj, key) {
+        return Object.prototype.hasOwnProperty.call(obj, key);
+      }
+
+      function isPlainObject(value) {
+        return value !== null && typeof value === 'object' && !Array.isArray(value);
+      }
+
+      function cloneJson(value) {
+        return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+      }
+
+      function createVaultError(code, message) {
+        var error = new Error('pageVault: ' + message);
+        error.code = code;
+        return error;
+      }
+
+      function getUtf8ByteLength(text) {
+        if (typeof TextEncoder === 'function') {
+          return new TextEncoder().encode(text).length;
+        }
+        return text.length;
+      }
+
+      function deepEqual(a, b) {
+        if (a === b) return true;
+        if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') {
+          return false;
+        }
+        var isArrayA = Array.isArray(a);
+        if (isArrayA !== Array.isArray(b)) return false;
+
+        if (isArrayA) {
+          if (a.length !== b.length) return false;
+          for (var i = 0; i < a.length; i++) {
+            if (!deepEqual(a[i], b[i])) return false;
+          }
+          return true;
+        }
+
+        var keysA = Object.keys(a);
+        var keysB = Object.keys(b);
+        if (keysA.length !== keysB.length) return false;
+
+        for (var j = 0; j < keysA.length; j++) {
+          var key = keysA[j];
+          if (!hasOwn(b, key) || !deepEqual(a[key], b[key])) return false;
+        }
+        return true;
+      }
+
+      function parseSeedObject(raw) {
+        if (raw === undefined || raw === null) return null;
+        var parsed = raw;
+        if (typeof parsed === 'string') {
+          if (parsed.trim() === '') return {};
+          try {
+            parsed = JSON.parse(parsed);
+          } catch (err) {
+            return {};
+          }
+        }
+        if (!isPlainObject(parsed)) return {};
+        try {
+          return cloneJson(parsed);
+        } catch (err) {
+          return {};
+        }
+      }
+
+      function unwrapHostEnvelope(seed) {
+        if (seed && seed.version === 1 && isPlainObject(seed.forms) &&
+          isPlainObject(seed.scroll) && hasOwn(seed, 'custom')) {
+          return isPlainObject(seed.custom) ? seed.custom : {};
+        }
+        return seed;
+      }
+
+      function reconcilePendingWithSeed(seed) {
+        Object.keys(pendingEdits).forEach(function (key) {
+          var entry = pendingEdits[key];
+          if (entry.removed) {
+            if (!hasOwn(seed, key)) delete pendingEdits[key];
+          } else if (hasOwn(seed, key) && deepEqual(entry.value, seed[key])) {
+            delete pendingEdits[key];
+          }
+        });
+      }
+
+      function schedulePost() {
+        if (!ready || !isEmbedded()) return;
+        postPending = true;
+        if (postTimer !== null) return;
+        postTimer = setTimeout(flushUpdates, POST_DEBOUNCE_MS);
+      }
+
+      function flushUpdates() {
+        if (postTimer !== null) {
+          clearTimeout(postTimer);
+          postTimer = null;
+        }
+        if (!postPending || !ready || !hasTrustedInput || !isEmbedded()) return;
+
+        postPending = false;
+        var serialized;
+        try {
+          serialized = JSON.stringify(stateMap);
+        } catch (err) {
+          return;
+        }
+
+        recentPayloads.push(serialized);
+        if (recentPayloads.length > MAX_ECHO_HISTORY) {
+          recentPayloads.shift();
+        }
+
+        try {
+          window.parent.postMessage({
+            type: 'WIDGET_STATE_UPDATE',
+            widgetType: 'artifact',
+            payload: serialized
+          }, '*');
+        } catch (err) {
+          // Host unreachable; retain in-memory session state
+        }
+      }
+
+      function markPendingEdit(key, entry) {
+        if (!hasTrustedInput) return;
+        pendingEdits[key] = entry;
+        schedulePost();
+      }
+
+      function commitSave(key, value) {
+        if (hasOwn(stateMap, key) && deepEqual(stateMap[key], value)) {
+          var differsFromHost = !hasOwn(hostSnapshot, key) || !deepEqual(hostSnapshot[key], value);
+          var alreadyPending = hasOwn(pendingEdits, key) && !pendingEdits[key].removed &&
+            deepEqual(pendingEdits[key].value, value);
+
+          if (hasTrustedInput && differsFromHost && !alreadyPending) {
+            markPendingEdit(key, { value: cloneJson(value) });
+          }
+          return cloneJson(value);
+        }
+
+        var nextMap = Object.assign({}, stateMap);
+        nextMap[key] = value;
+        if (getUtf8ByteLength(JSON.stringify(nextMap)) > MAX_STATE_BYTES) {
+          throw createVaultError('TOO_LARGE', 'saved data would exceed 64 KB');
+        }
+
+        stateMap = nextMap;
+        markPendingEdit(key, { value: cloneJson(value) });
+        return cloneJson(value);
+      }
+
+      function commitRemove(key) {
+        if (!hasOwn(stateMap, key)) {
+          if (hasTrustedInput && hasOwn(hostSnapshot, key) &&
+            !(hasOwn(pendingEdits, key) && pendingEdits[key].removed)) {
+            markPendingEdit(key, { removed: true });
+          }
+          return false;
+        }
+
+        var nextMap = Object.assign({}, stateMap);
+        delete nextMap[key];
+        stateMap = nextMap;
+        markPendingEdit(key, { removed: true });
+        return true;
+      }
+
+      function applyHostSeed(raw) {
+        var parsed = parseSeedObject(raw);
+        if (parsed === null) return;
+
+        var seed = unwrapHostEnvelope(parsed);
+        var rawText = typeof raw === 'string' ? raw : undefined;
+
+        if (!ready) {
+          stateMap = seed;
+          hostSnapshot = cloneJson(seed);
+          ready = true;
+
+          var seededKeys = Object.keys(seed);
+          var ops = queuedOps;
+          queuedOps = [];
+          ops.forEach(function (item) {
+            try {
+              if (item.op === 'save') {
+                item.resolve(
+                  seededKeys.indexOf(item.key) !== -1
+                    ? cloneJson(stateMap[item.key])
+                    : commitSave(item.key, item.value)
+                );
+              } else {
+                item.resolve(
+                  seededKeys.indexOf(item.key) !== -1 ? false : commitRemove(item.key)
+                );
+              }
+            } catch (err) {
+              item.reject(err);
+            }
+          });
+
+          resolveReady();
+          return;
+        }
+
+        if (rawText !== undefined && recentPayloads.indexOf(rawText) !== -1) {
+          hostSnapshot = cloneJson(seed);
+          reconcilePendingWithSeed(seed);
+          return;
+        }
+
+        if (deepEqual(seed, hostSnapshot)) {
+          reconcilePendingWithSeed(seed);
+          if (hasTrustedInput && Object.keys(pendingEdits).length > 0) {
+            schedulePost();
+          }
+          return;
+        }
+
+        var merged = {};
+        var changedKeys = [];
+
+        Object.keys(seed).forEach(function (key) {
+          if (hasOwn(pendingEdits, key)) {
+            if (pendingEdits[key].removed) return;
+            merged[key] = stateMap[key];
+            if (deepEqual(pendingEdits[key].value, seed[key])) {
+              delete pendingEdits[key];
+            }
+          } else if (hasOwn(hostSnapshot, key) && deepEqual(hostSnapshot[key], seed[key])) {
+            merged[key] = hasOwn(stateMap, key) ? stateMap[key] : seed[key];
+          } else {
+            merged[key] = seed[key];
+            if (!hasOwn(stateMap, key) || !deepEqual(stateMap[key], seed[key])) {
+              changedKeys.push(key);
+            }
+          }
+        });
+
+        Object.keys(stateMap).forEach(function (key) {
+          if (hasOwn(merged, key) || hasOwn(seed, key)) return;
+          if ((hasOwn(pendingEdits, key) && !pendingEdits[key].removed) || !hasOwn(hostSnapshot, key)) {
+            merged[key] = stateMap[key];
+          } else {
+            changedKeys.push(key);
+          }
+        });
+
+        reconcilePendingWithSeed(seed);
+        hostSnapshot = cloneJson(seed);
+
+        if (hasTrustedInput && Object.keys(pendingEdits).length > 0) {
+          schedulePost();
+        }
+
+        if (changedKeys.length === 0) return;
+
+        stateMap = merged;
+        changedKeys.sort();
+        restoreListeners.slice().forEach(function (callback) {
+          try {
+            callback(changedKeys.slice());
+          } catch (err) {
+            console.warn('pageVault: onRestore callback failed', err);
+          }
+        });
+      }
+
+      // Flush pending state to parent frame on page lifecycle transitions
+      window.addEventListener('pagehide', flushUpdates);
+      window.addEventListener('blur', flushUpdates);
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'hidden') flushUpdates();
+      });
+
+      // Only post widget state updates after trusted user interaction
+      var activationEvents = [
+        'pointerdown', 'mousedown', 'touchstart', 'keydown', 'input', 'change',
+        'click', 'paste', 'cut', 'drop', 'wheel'
+      ];
+      function handleFirstUserInput(event) {
+        if (!event.isTrusted) return;
+        hasTrustedInput = true;
+        activationEvents.forEach(function (type) {
+          window.removeEventListener(type, handleFirstUserInput, true);
+        });
+      }
+      activationEvents.forEach(function (type) {
+        window.addEventListener(type, handleFirstUserInput, { capture: true, passive: true });
+      });
+
+      window.addEventListener('message', function (event) {
+        if (!isEmbedded() || event.source !== window.parent) return;
+        var data = event.data;
+        if (!data || typeof data !== 'object') return;
+        if (data.type === 'SUPPLEMENTAL_DATA_UPDATE') {
+          applyHostSeed(data.data);
+        } else if (data.type === 'RESTORE_STATE') {
+          applyHostSeed(data.state);
+        }
+      });
+
+      window.__onRestoreState = applyHostSeed;
+      window.__getWidgetState = function () {
+        return cloneJson(stateMap);
+      };
+
+      var vaultApi = {
+        ready: readyPromise,
+        load: function (key) {
+          return readyPromise.then(function () {
+            return (typeof key === 'string' && hasOwn(stateMap, key))
+              ? cloneJson(stateMap[key])
+              : undefined;
+          });
+        },
+        save: function (key, value) {
+          if (typeof key !== 'string' || key === '') {
+            return Promise.reject(createVaultError('INVALID_KEY', 'key must be a non-empty string'));
+          }
+          var jsonText;
+          try {
+            jsonText = JSON.stringify(value);
+          } catch (err) {
+            jsonText = undefined;
+          }
+          if (typeof jsonText !== 'string') {
+            return Promise.reject(createVaultError('NOT_SERIALIZABLE', 'value is not JSON-serializable'));
+          }
+          var normalized = JSON.parse(jsonText);
+          if (!ready) {
+            return new Promise(function (resolve, reject) {
+              queuedOps.push({ op: 'save', key: key, value: normalized, resolve: resolve, reject: reject });
+            });
+          }
+          try {
+            return Promise.resolve(commitSave(key, normalized));
+          } catch (err) {
+            return Promise.reject(err);
+          }
+        },
+        remove: function (key) {
+          if (typeof key !== 'string') return Promise.resolve(false);
+          if (!ready) {
+            return new Promise(function (resolve, reject) {
+              queuedOps.push({ op: 'remove', key: key, resolve: resolve, reject: reject });
+            });
+          }
+          return Promise.resolve(commitRemove(key));
+        },
+        keys: function () {
+          return readyPromise.then(function () {
+            return Object.keys(stateMap);
+          });
+        },
+        onRestore: function (callback) {
+          if (typeof callback !== 'function') return function () { };
+          restoreListeners.push(callback);
+          return function unsubscribe() {
+            var index = restoreListeners.indexOf(callback);
+            if (index !== -1) restoreListeners.splice(index, 1);
+          };
+        }
+      };
+
+      Object.freeze(vaultApi);
+      window.pageVault = vaultApi;
+
+      applyHostSeed(window.__artifact_seed !== undefined && window.__artifact_seed !== null ? window.__artifact_seed : {});
+    })();
+  </script>
+
+  <style>
+    /* ======================================================================
+       1. Design Tokens (Light & Dark)
+       ====================================================================== */
+    :root {
+      color-scheme: light;
+
+      --ff-sans: 'Google Sans Flex', 'Google Sans Text', 'Google Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --ff-mono: 'Google Sans Code', 'Google Sans Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+
+      --space-xs: 4px;
+      --space-sm: 8px;
+      --space-md: 12px;
+      --space-lg: 16px;
+      --space-xl: 20px;
+
+      --radius-md: 12px;
+      --radius-lg: 24px;
+      --radius-xl: 40px;
+      --radius-pill: 999px;
+
+      --surface: #fdfcfc;
+      --surface-dim: #f2f0f0;
+      --surface-bright: #ffffff;
+      --surface-hover: #e6e6e6;
+
+      --on-surface: #000000;
+      --on-surface-variant: rgba(0, 0, 0, 0.62);
+      --on-surface-low: rgba(0, 0, 0, 0.08);
+
+      --primary: #3186ff;
+      --accent-container: #dcf1ff;
+      --accent-hand: #2575fc;
+      --border-subtle: #e3e3e3;
+
+      --slider-track-inactive: rgba(0, 0, 0, 0.14);
+      --slider-thumb-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Crect x='14' y='6' width='4' height='20' rx='2' fill='%23000000'/%3E%3C/svg%3E");
+      --scrollbar-thumb: rgba(0, 0, 0, 0.20);
+
+      --card-shadow: 0 2px 12px rgba(0, 0, 0, 0.03), 0 1px 2px rgba(0, 0, 0, 0.04);
+      --card-shadow-hover: 0 10px 28px rgba(0, 0, 0, 0.07), 0 2px 6px rgba(0, 0, 0, 0.04);
+      --ambient-glow: radial-gradient(ellipse 75% 45% at 50% 0%, rgba(37, 117, 252, 0.08), transparent 70%);
+
+      --badge-acute-bg: rgba(37, 117, 252, 0.12);
+      --badge-acute-border: rgba(37, 117, 252, 0.35);
+      --badge-acute-fg: #1a56db;
+
+      --badge-right-bg: rgba(0, 128, 82, 0.12);
+      --badge-right-border: rgba(0, 128, 82, 0.35);
+      --badge-right-fg: #007046;
+
+      --badge-obtuse-bg: rgba(217, 119, 6, 0.12);
+      --badge-obtuse-border: rgba(217, 119, 6, 0.35);
+      --badge-obtuse-fg: #b45309;
+
+      --badge-straight-bg: rgba(124, 58, 237, 0.12);
+      --badge-straight-border: rgba(124, 58, 237, 0.35);
+      --badge-straight-fg: #6d28d9;
+    }
+
+    :root[data-theme="dark"],
+    :root:not([data-theme="light"]):has(> body.dark-mode),
+    body.dark-mode {
+      color-scheme: dark;
+
+      --surface: #0f0f0f;
+      --surface-dim: #141414;
+      --surface-bright: #1c1c1c;
+      --surface-hover: #262626;
+
+      --on-surface: #e0e0e0;
+      --on-surface-variant: rgba(255, 255, 255, 0.62);
+      --on-surface-low: rgba(255, 255, 255, 0.12);
+
+      --primary: #9dd2ff;
+      --accent-container: #192967;
+      --accent-hand: #9dd2ff;
+      --border-subtle: #2d2f38;
+
+      --slider-track-inactive: rgba(255, 255, 255, 0.18);
+      --slider-thumb-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Crect x='14' y='6' width='4' height='20' rx='2' fill='%23ffffff'/%3E%3C/svg%3E");
+      --scrollbar-thumb: rgba(255, 255, 255, 0.20);
+
+      --card-shadow: 0 2px 14px rgba(0, 0, 0, 0.28);
+      --card-shadow-hover: 0 12px 32px rgba(0, 0, 0, 0.42);
+      --ambient-glow: radial-gradient(ellipse 75% 45% at 50% 0%, rgba(157, 210, 255, 0.08), transparent 70%);
+
+      --badge-acute-bg: rgba(157, 210, 255, 0.14);
+      --badge-acute-border: rgba(157, 210, 255, 0.36);
+      --badge-acute-fg: #9dd2ff;
+
+      --badge-right-bg: rgba(52, 211, 153, 0.14);
+      --badge-right-border: rgba(52, 211, 153, 0.36);
+      --badge-right-fg: #50e389;
+
+      --badge-obtuse-bg: rgba(251, 191, 36, 0.14);
+      --badge-obtuse-border: rgba(251, 191, 36, 0.36);
+      --badge-obtuse-fg: #f5d77f;
+
+      --badge-straight-bg: rgba(192, 132, 252, 0.14);
+      --badge-straight-border: rgba(192, 132, 252, 0.36);
+      --badge-straight-fg: #d9ceff;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+
+        --surface: #0f0f0f;
+        --surface-dim: #141414;
+        --surface-bright: #1c1c1c;
+        --surface-hover: #262626;
+
+        --on-surface: #e0e0e0;
+        --on-surface-variant: rgba(255, 255, 255, 0.62);
+        --on-surface-low: rgba(255, 255, 255, 0.12);
+
+        --primary: #9dd2ff;
+        --accent-container: #192967;
+        --accent-hand: #9dd2ff;
+        --border-subtle: #2d2f38;
+
+        --slider-track-inactive: rgba(255, 255, 255, 0.18);
+        --slider-thumb-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Crect x='14' y='6' width='4' height='20' rx='2' fill='%23ffffff'/%3E%3C/svg%3E");
+        --scrollbar-thumb: rgba(255, 255, 255, 0.20);
+
+        --card-shadow: 0 2px 14px rgba(0, 0, 0, 0.28);
+        --card-shadow-hover: 0 12px 32px rgba(0, 0, 0, 0.42);
+        --ambient-glow: radial-gradient(ellipse 75% 45% at 50% 0%, rgba(157, 210, 255, 0.08), transparent 70%);
+
+        --badge-acute-bg: rgba(157, 210, 255, 0.14);
+        --badge-acute-border: rgba(157, 210, 255, 0.36);
+        --badge-acute-fg: #9dd2ff;
+
+        --badge-right-bg: rgba(52, 211, 153, 0.14);
+        --badge-right-border: rgba(52, 211, 153, 0.36);
+        --badge-right-fg: #50e389;
+
+        --badge-obtuse-bg: rgba(251, 191, 36, 0.14);
+        --badge-obtuse-border: rgba(251, 191, 36, 0.36);
+        --badge-obtuse-fg: #f5d77f;
+
+        --badge-straight-bg: rgba(192, 132, 252, 0.14);
+        --badge-straight-border: rgba(192, 132, 252, 0.36);
+        --badge-straight-fg: #d9ceff;
+      }
+    }
+
+    /* ======================================================================
+       2. Base & Typography
+       ====================================================================== */
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--scrollbar-thumb) transparent;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: var(--ff-sans);
+      background-color: var(--surface);
+      color: var(--on-surface);
+      overflow-x: hidden;
+      overflow-y: auto;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      font-optical-sizing: auto;
+      text-rendering: optimizeLegibility;
+    }
+
+    body {
+      min-height: 100vh;
+      min-height: 100dvh;
+      background-image: var(--ambient-glow);
+      background-repeat: no-repeat;
+    }
+
+    html.is-embedded,
+    html.is-embedded body {
+      background-color: transparent;
+      background-image: none;
+      min-height: 0;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .type-display {
+      font-family: var(--ff-sans);
+      font-size: clamp(1.85rem, 3.5vw + 0.85rem, 2.35rem);
+      line-height: 1.18;
+      letter-spacing: -0.015em;
+      font-weight: 320;
+      font-variation-settings: "wght" 320, "wdth" 100, "opsz" 36, "ROND" 100;
+    }
+
+    .type-title {
+      font-family: var(--ff-sans);
+      font-size: clamp(1.3rem, 1.8vw + 0.85rem, 1.6rem);
+      line-height: 1.2;
+      letter-spacing: -0.01em;
+      font-weight: 420;
+      font-variation-settings: "wght" 420, "wdth" 100, "opsz" 24, "ROND" 20;
+    }
+
+    .type-subtitle {
+      font-family: var(--ff-sans);
+      font-size: 1.25rem;
+      line-height: 1.5rem;
+      font-weight: 470;
+      font-variation-settings: "wght" 470, "wdth" 94, "opsz" 20, "ROND" 20;
+    }
+
+    .type-body {
+      font-family: var(--ff-sans);
+      font-size: 0.9375rem;
+      line-height: 1.25rem;
+      font-weight: 400;
+      font-variation-settings: "wght" 400, "wdth" 92, "opsz" 15;
+    }
+
+    .type-body-strong {
+      font-family: var(--ff-sans);
+      font-size: 0.9375rem;
+      line-height: 1.25rem;
+      font-weight: 540;
+      font-variation-settings: "wght" 540, "wdth" 92, "opsz" 15;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .type-caption {
+      font-family: var(--ff-sans);
+      font-size: 0.8125rem;
+      line-height: 1.0625rem;
+      font-weight: 400;
+      font-variation-settings: "wght" 400, "wdth" 92, "opsz" 13;
+    }
+
+    .type-code {
+      font-family: var(--ff-mono);
+      font-size: 0.9375rem;
+      line-height: 1.25rem;
+      font-weight: 400;
+      font-variation-settings: "wght" 400, "MONO" 1;
+    }
+
+    /* ======================================================================
+       3. Layout & Cards
+       ====================================================================== */
+    @keyframes cardRise {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @keyframes badgePop {
+      0% {
+        transform: scale(1);
+      }
+
+      45% {
+        transform: scale(1.035);
+      }
+
+      100% {
+        transform: scale(1);
+      }
+    }
+
+    .app {
+      width: 100%;
+      max-width: 780px;
+      min-height: 280px;
+      margin-inline: auto;
+      padding: clamp(16px, 3.2vw, 28px) clamp(12px, 3vw, 20px) clamp(24px, 4vw, 36px);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-lg);
+    }
+
+    html.is-embedded .app {
+      max-width: 100%;
+      padding: 0;
+    }
+
+    .app-header {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-xs);
+      padding-inline: var(--space-xs);
+      animation: cardRise 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .app-header h1,
+    .app-header p {
+      margin: 0;
+    }
+
+    .app-header h1 {
+      color: var(--on-surface);
+    }
+
+    .app-header p {
+      color: var(--on-surface-variant);
+    }
+
+    .app-main {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-lg);
+    }
+
+    .simulator-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+      gap: var(--space-lg);
+      align-items: stretch;
+    }
+
+    .clock-panel,
+    .summary-card,
+    .breakdown-card,
+    .controls-card {
+      box-shadow: var(--card-shadow);
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+        box-shadow 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+        border-color 0.24s ease;
+    }
+
+    @media (hover: hover) {
+
+      .clock-panel:hover,
+      .summary-card:hover,
+      .breakdown-card:hover,
+      .controls-card:hover {
+        box-shadow: var(--card-shadow-hover);
+      }
+    }
+
+    /* ======================================================================
+       4. Clock Dial Panel
+       ====================================================================== */
+    .clock-panel {
+      background-color: var(--surface-bright);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-xl);
+      padding: var(--space-lg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-sm);
+      animation: cardRise 0.44s cubic-bezier(0.22, 1, 0.36, 1) 0.05s both;
+    }
+
+    .clock-viewport {
+      position: relative;
+      width: 100%;
+      height: 316px;
+      overflow: hidden;
+      border-radius: var(--radius-lg);
+    }
+
+    .clock-viewport-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    #clockCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: default;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      border-radius: var(--radius-lg);
+    }
+
+    #clockCanvas.is-hover-dial {
+      cursor: grab;
+    }
+
+    #clockCanvas.is-dragging {
+      cursor: grabbing;
+    }
+
+    .clock-hint {
+      margin: 0;
+      color: var(--on-surface-variant);
+      text-align: center;
+    }
+
+    /* ======================================================================
+       5. Angle Summary & Breakdown Cards
+       ====================================================================== */
+    .metrics-column {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-md);
+      min-width: 0;
+    }
+
+    .summary-card {
+      background-color: var(--surface-dim);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: var(--space-xl);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-md);
+      animation: cardRise 0.44s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
+    }
+
+    .summary-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: var(--space-sm);
+    }
+
+    .digital-time {
+      color: var(--on-surface);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .angle-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: var(--radius-pill);
+      background-color: var(--surface-bright);
+      border: 1px solid var(--border-subtle);
+      color: var(--on-surface);
+      font-weight: 500;
+      transition: background-color 0.22s ease, border-color 0.22s ease, color 0.22s ease, transform 0.2s ease;
+    }
+
+    .angle-badge::before {
+      content: '';
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background-color: currentColor;
+      opacity: 0.85;
+    }
+
+    .angle-badge[data-angle-type="zero"] {
+      background-color: var(--surface-bright);
+      border-color: var(--border-subtle);
+      color: var(--on-surface-variant);
+    }
+
+    .angle-badge[data-angle-type="acute"] {
+      background-color: var(--badge-acute-bg);
+      border-color: var(--badge-acute-border);
+      color: var(--badge-acute-fg);
+    }
+
+    .angle-badge[data-angle-type="right"] {
+      background-color: var(--badge-right-bg);
+      border-color: var(--badge-right-border);
+      color: var(--badge-right-fg);
+    }
+
+    .angle-badge[data-angle-type="obtuse"] {
+      background-color: var(--badge-obtuse-bg);
+      border-color: var(--badge-obtuse-border);
+      color: var(--badge-obtuse-fg);
+    }
+
+    .angle-badge[data-angle-type="straight"] {
+      background-color: var(--badge-straight-bg);
+      border-color: var(--badge-straight-border);
+      color: var(--badge-straight-fg);
+    }
+
+    .angle-badge.is-popping {
+      animation: badgePop 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .summary-primary {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .summary-label {
+      color: var(--on-surface-variant);
+    }
+
+    .summary-number {
+      color: var(--on-surface);
+      font-variant-numeric: tabular-nums;
+      transition: color 0.2s ease;
+    }
+
+    .reflex-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: var(--space-sm);
+      padding-top: var(--space-sm);
+      border-top: 1px solid var(--on-surface-low);
+    }
+
+    .reflex-label {
+      color: var(--on-surface-variant);
+    }
+
+    .reflex-value {
+      color: var(--on-surface);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .breakdown-card {
+      background-color: var(--surface-bright);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: var(--space-lg) var(--space-xl);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-md);
+      flex: 1;
+      animation: cardRise 0.44s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both;
+    }
+
+    .breakdown-row {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding-bottom: var(--space-sm);
+      border-bottom: 1px solid var(--on-surface-low);
+    }
+
+    .breakdown-row:last-child {
+      padding-bottom: 0;
+      border-bottom: none;
+    }
+
+    .breakdown-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: var(--space-sm);
+    }
+
+    .breakdown-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--on-surface-variant);
+    }
+
+    .hand-swatch {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .hand-swatch--hour {
+      background-color: var(--on-surface);
+    }
+
+    .hand-swatch--minute {
+      background-color: var(--accent-hand);
+    }
+
+    .hand-swatch--diff {
+      background-color: transparent;
+      border: 2px solid var(--accent-hand);
+    }
+
+    .breakdown-val {
+      color: var(--on-surface);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .breakdown-eq {
+      color: var(--on-surface-variant);
+      font-variant-numeric: tabular-nums;
+      overflow-wrap: anywhere;
+    }
+
+    /* ======================================================================
+       6. Controls, Sliders & Buttons
+       ====================================================================== */
+    .controls-card {
+      background-color: var(--surface-bright);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: var(--space-lg) var(--space-xl);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-md);
+      animation: cardRise 0.44s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both;
+    }
+
+    .sliders-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 32px;
+      row-gap: var(--space-md);
+    }
+
+    .slider-group {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-xs);
+      min-width: 0;
+    }
+
+    .slider-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-sm);
+    }
+
+    .slider-label {
+      font-family: var(--ff-sans);
+      font-size: 15px;
+      font-weight: 400;
+      color: var(--on-surface);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .slider-value {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 64px;
+      height: 40px;
+      padding: 0 12px;
+      background-color: var(--surface-dim);
+      border-radius: var(--radius-md);
+      font-family: var(--ff-sans);
+      font-size: 15px;
+      line-height: 20px;
+      font-weight: 540;
+      font-variation-settings: "wght" 540, "wdth" 92, "opsz" 15;
+      font-variant-numeric: tabular-nums;
+      color: var(--on-surface);
+      flex-shrink: 0;
+    }
+
+    /* Separate WebKit and Firefox pseudo-elements so browsers don't discard rules */
+    .time-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: calc(100% + 28px);
+      margin-left: -14px;
+      margin-right: -14px;
+      height: 40px;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    .time-slider:focus {
+      outline: none;
+    }
+
+    .time-slider::-webkit-slider-runnable-track {
+      height: 4px;
+      --thumb-center: calc(16px + (100% - 32px) * var(--progress-ratio, 0.5));
+      --active-end: max(14px, calc(var(--thumb-center) - 8px));
+      --inactive-start: min(calc(100% - 14px), calc(var(--thumb-center) + 8px));
+      background-image:
+        radial-gradient(circle at calc(100% - 18px) center, var(--on-surface-variant) 2px, transparent 2.5px),
+        linear-gradient(to right,
+          transparent 0,
+          transparent 14px,
+          var(--on-surface) 14px,
+          var(--on-surface) var(--active-end),
+          transparent var(--active-end),
+          transparent var(--inactive-start),
+          var(--slider-track-inactive) var(--inactive-start),
+          var(--slider-track-inactive) calc(100% - 16px),
+          transparent calc(100% - 16px),
+          transparent 100%);
+      border-radius: var(--radius-pill);
+      border: none;
+    }
+
+    .time-slider::-moz-range-track {
+      height: 4px;
+      --thumb-center: calc(16px + (100% - 32px) * var(--progress-ratio, 0.5));
+      --active-end: max(14px, calc(var(--thumb-center) - 8px));
+      --inactive-start: min(calc(100% - 14px), calc(var(--thumb-center) + 8px));
+      background-image:
+        radial-gradient(circle at calc(100% - 18px) center, var(--on-surface-variant) 2px, transparent 2.5px),
+        linear-gradient(to right,
+          transparent 0,
+          transparent 14px,
+          var(--on-surface) 14px,
+          var(--on-surface) var(--active-end),
+          transparent var(--active-end),
+          transparent var(--inactive-start),
+          var(--slider-track-inactive) var(--inactive-start),
+          var(--slider-track-inactive) calc(100% - 16px),
+          transparent calc(100% - 16px),
+          transparent 100%);
+      border-radius: var(--radius-pill);
+      border: none;
+    }
+
+    .time-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background-color: transparent;
+      background-image: var(--slider-thumb-icon);
+      background-size: 32px 32px;
+      background-repeat: no-repeat;
+      background-position: center;
+      border: none;
+      margin-top: -14px;
+      cursor: pointer;
+      transition: background-color 0.15s;
+    }
+
+    .time-slider::-moz-range-thumb {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background-color: transparent;
+      background-image: var(--slider-thumb-icon);
+      background-size: 32px 32px;
+      background-repeat: no-repeat;
+      background-position: center;
+      border: none;
+      cursor: pointer;
+      transition: background-color 0.15s;
+    }
+
+    .time-slider:hover::-webkit-slider-thumb,
+    .time-slider:active::-webkit-slider-thumb {
+      background-color: var(--on-surface-low);
+    }
+
+    .time-slider:hover::-moz-range-thumb,
+    .time-slider:active::-moz-range-thumb {
+      background-color: var(--on-surface-low);
+    }
+
+    .controls-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: var(--space-sm);
+      padding-top: var(--space-xs);
+      border-top: 1px solid var(--on-surface-low);
+    }
+
+    .preset-group {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .preset-label {
+      color: var(--on-surface-variant);
+      margin-right: 2px;
+    }
+
+    .btn {
+      appearance: none;
+      -webkit-appearance: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-xs);
+      min-height: 36px;
+      padding: 0 14px;
+      font-family: var(--ff-sans);
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 18px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border-subtle);
+      background-color: var(--surface-bright);
+      color: var(--on-surface);
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+      text-decoration: none;
+      white-space: nowrap;
+      transition: background-color 0.15s, color 0.15s, border-color 0.15s, transform 0.1s;
+    }
+
+    .btn:hover {
+      background-color: var(--surface-hover);
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn:disabled {
+      opacity: 0.38;
+      cursor: not-allowed;
+      pointer-events: none;
+    }
+
+    .btn--preset {
+      min-height: 32px;
+      padding: 0 12px;
+      font-size: 12.5px;
+      font-variant-numeric: tabular-nums;
+      background-color: var(--surface-dim);
+      border-color: transparent;
+      color: var(--on-surface-variant);
+    }
+
+    .btn--preset:hover {
+      color: var(--on-surface);
+      background-color: var(--surface-hover);
+    }
+
+    .btn--preset[aria-pressed="true"] {
+      background-color: var(--accent-container);
+      color: var(--on-surface);
+      border-color: var(--primary);
+      font-weight: 560;
+    }
+
+    .noscript-banner {
+      padding: var(--space-md) var(--space-lg);
+      border-radius: var(--radius-md);
+      background-color: var(--surface-dim);
+      border: 1px solid var(--border-subtle);
+      color: var(--on-surface);
+    }
+
+    /* ======================================================================
+       7. Focus, Accessibility & Responsive Rules
+       ====================================================================== */
+    :focus-visible {
+      outline: 2px solid var(--on-surface);
+      outline-offset: 2px;
+    }
+
+    .time-slider:focus-visible::-webkit-slider-thumb {
+      outline: 2px solid var(--on-surface);
+      outline-offset: 2px;
+    }
+
+    .time-slider:focus-visible::-moz-range-thumb {
+      outline: 2px solid var(--on-surface);
+      outline-offset: 2px;
+    }
+
+    [role="application"]:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 4px;
+    }
+
+    @media (forced-colors: active) {
+
+      .clock-panel,
+      .summary-card,
+      .breakdown-card,
+      .controls-card,
+      .angle-badge,
+      .slider-value {
+        border: 1px solid CanvasText !important;
+      }
+
+      .btn {
+        border: 1px solid ButtonText !important;
+      }
+
+      .btn--preset[aria-pressed="true"] {
+        border: 2px solid Highlight !important;
+      }
+
+      .time-slider::-webkit-slider-runnable-track {
+        border: 1px solid ButtonText !important;
+      }
+
+      .time-slider::-moz-range-track {
+        border: 1px solid ButtonText !important;
+      }
+
+      .time-slider::-webkit-slider-thumb {
+        border: 2px solid Highlight !important;
+        background-color: ButtonText !important;
+      }
+
+      .time-slider::-moz-range-thumb {
+        border: 2px solid Highlight !important;
+        background-color: ButtonText !important;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .simulator-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .clock-viewport {
+        height: clamp(240px, 68vw, 316px);
+      }
+
+      .sliders-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--space-md);
+      }
+
+      .summary-card,
+      .breakdown-card,
+      .controls-card {
+        padding: var(--space-lg);
+      }
+    }
+
+    @media (max-width: 440px) {
+      .controls-footer {
+        flex-direction: column;
+        align-items: stretch;
+      }
+
+      .preset-group {
+        justify-content: flex-start;
+      }
+
+      #resetBtn {
+        width: 100%;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+
+      .app-header,
+      .clock-panel,
+      .summary-card,
+      .breakdown-card,
+      .controls-card,
+      .angle-badge.is-popping {
+        animation: none !important;
+      }
+
+      .clock-panel,
+      .summary-card,
+      .breakdown-card,
+      .controls-card,
+      .btn,
+      .angle-badge,
+      .summary-number {
+        transition: none !important;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="app">
+    <header class="app-header">
+      <h1 class="type-title">Clock Hand Angle Simulator</h1>
+      <p class="type-body">Drag the minute hand or adjust the sliders to inspect the angle between hands.</p>
+    </header>
+
+    <noscript>
+      <div class="noscript-banner type-caption" role="alert">
+        JavaScript is required for interactive dragging and angle calculations. Please enable JavaScript in your
+        browser.
+      </div>
+    </noscript>
+
+    <main class="app-main">
+      <div class="simulator-grid">
+        <section class="clock-panel" id="clock-zone" aria-label="Interactive Analog Clock">
+          <div class="clock-viewport">
+            <div class="clock-viewport-inner">
+              <canvas id="clockCanvas" tabindex="0" role="application" aria-roledescription="interactive analog clock"
+                aria-label="Analog clock showing 12:00 with a 0.0 degree zero angle. Drag the minute hand, use arrow keys, or adjust sliders to change time."></canvas>
+            </div>
+          </div>
+          <p class="type-caption clock-hint">Drag minute hand on the dial, or focus and use arrow keys</p>
+        </section>
+
+        <section class="metrics-column" id="metrics-zone" aria-label="Angle Breakdown">
+          <div class="summary-card">
+            <div class="summary-top-row">
+              <span class="type-subtitle digital-time" id="digitalTimeVal">12:00</span>
+              <span class="type-caption angle-badge" id="angleClassBadge" data-angle-type="zero">Zero</span>
+            </div>
+            <div class="summary-primary">
+              <span class="type-caption summary-label">Smaller Angle</span>
+              <span class="type-display summary-number" id="smallerAngleVal">0.0°</span>
+            </div>
+            <div class="reflex-row">
+              <span class="type-caption reflex-label">Reflex Angle</span>
+              <span class="type-body reflex-value" id="reflexAngleVal">360.0°</span>
+            </div>
+          </div>
+
+          <div class="breakdown-card">
+            <div class="breakdown-row">
+              <div class="breakdown-header">
+                <span class="type-caption breakdown-title">
+                  <span class="hand-swatch hand-swatch--hour" aria-hidden="true"></span>
+                  Hour hand from 12
+                </span>
+                <span class="type-body-strong breakdown-val" id="hourAngleVal">0.0°</span>
+              </div>
+              <span class="type-code breakdown-eq" id="hourAngleEq">(0 × 30°) + (0 × 0.5°)</span>
+            </div>
+
+            <div class="breakdown-row">
+              <div class="breakdown-header">
+                <span class="type-caption breakdown-title">
+                  <span class="hand-swatch hand-swatch--minute" aria-hidden="true"></span>
+                  Minute hand from 12
+                </span>
+                <span class="type-body-strong breakdown-val" id="minuteAngleVal">0.0°</span>
+              </div>
+              <span class="type-code breakdown-eq" id="minuteAngleEq">0 × 6°</span>
+            </div>
+
+            <div class="breakdown-row">
+              <div class="breakdown-header">
+                <span class="type-caption breakdown-title">
+                  <span class="hand-swatch hand-swatch--diff" aria-hidden="true"></span>
+                  Angular difference
+                </span>
+                <span class="type-body-strong breakdown-val" id="diffAngleVal">0.0°</span>
+              </div>
+              <span class="type-code breakdown-eq" id="diffAngleEq">|0.0° − 0.0°|</span>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="controls-card" role="region" aria-label="Time Controls">
+        <div class="sliders-grid">
+          <div class="slider-group">
+            <div class="slider-header">
+              <label class="slider-label" for="hoursSlider">Hours</label>
+              <div class="slider-value" id="hoursSlider-val">12</div>
+            </div>
+            <input type="range" id="hoursSlider" class="time-slider" min="1" max="12" step="1" value="12"
+              style="--progress: 100%; --progress-ratio: 1;" aria-label="Hours" aria-valuetext="12 hours">
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-header">
+              <label class="slider-label" for="minutesSlider">Minutes</label>
+              <div class="slider-value" id="minutesSlider-val">0</div>
+            </div>
+            <input type="range" id="minutesSlider" class="time-slider" min="0" max="59" step="1" value="0"
+              style="--progress: 0%; --progress-ratio: 0;" aria-label="Minutes" aria-valuetext="0 minutes">
+          </div>
+        </div>
+
+        <div class="controls-footer">
+          <div class="preset-group" role="group" aria-label="Quick time presets">
+            <span class="type-caption preset-label">Presets</span>
+            <button type="button" class="btn btn--preset" data-preset-h="3" data-preset-m="0"
+              aria-pressed="false">3:00</button>
+            <button type="button" class="btn btn--preset" data-preset-h="6" data-preset-m="0"
+              aria-pressed="false">6:00</button>
+            <button type="button" class="btn btn--preset" data-preset-h="9" data-preset-m="0"
+              aria-pressed="false">9:00</button>
+            <button type="button" class="btn btn--preset" data-preset-h="10" data-preset-m="10"
+              aria-pressed="false">10:10</button>
+          </div>
+          <button type="button" id="resetBtn" class="btn">Reset to 12:00</button>
+        </div>
+      </div>
+    </main>
+
+    <div id="clockLiveRegion" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* ====================================================================
+         1. Configuration & State
+         ==================================================================== */
+      const DEFAULT_HOURS = 12;
+      const DEFAULT_MINUTES = 0;
+      const STORAGE_KEY = 'clockAngleSimulator.state.v2';
+      const DEG_TO_RAD = Math.PI / 180;
+      const RAD_TO_DEG = 180 / Math.PI;
+
+      const state = {
+        hours: DEFAULT_HOURS,
+        minutes: DEFAULT_MINUTES,
+        hourAngle: 0.0,
+        minuteAngle: 0.0,
+        smallerAngle: 0.0,
+        reflexAngle: 360.0
+      };
+
+      // Visual animation state tracks hands, 180-deg sector cross-fade, slider glide, and handle halo
+      const animation = {
+        hourAngle: 0.0,
+        minuteAngle: 0.0,
+        sideMix: 1,       // +1 = clockwise (hour -> minute), -1 = counter-clockwise (minute -> hour)
+        targetSide: 1,
+        lastDiffDeg: 0.0,
+        sliderHours: DEFAULT_HOURS,
+        sliderMinutes: DEFAULT_MINUTES,
+        handleEmphasis: 0,
+        targetHandleEmphasis: 0,
+        rafId: null,
+        lastFrameMs: 0
+      };
+
+      let dialGeometry = { cx: 160, cy: 158, radius: 140 };
+      let lastAngleClass = 'Zero';
+      let activeUserSlider = null;
+
+      /* ====================================================================
+         2. Pure Math & Formatting Helpers
+         ==================================================================== */
+      function clampInt(value, min, max, fallback) {
+        const num = Number(value);
+        if (!Number.isFinite(num)) return fallback;
+        return Math.min(max, Math.max(min, Math.round(num)));
+      }
+
+      function normalizeDegrees(deg) {
+        return ((deg % 360) + 360) % 360;
+      }
+
+      function shortestAngleDelta(fromDeg, toDeg) {
+        return ((toDeg - fromDeg + 540) % 360) - 180;
+      }
+
+      function smoothstep(t) {
+        const clamped = Math.max(0, Math.min(1, t));
+        return clamped * clamped * (3 - 2 * clamped);
+      }
+
+      function computeClockAngles() {
+        state.hours = clampInt(state.hours, 1, 12, DEFAULT_HOURS);
+        state.minutes = clampInt(state.minutes, 0, 59, DEFAULT_MINUTES);
+
+        const hourMod12 = state.hours % 12;
+        const hourAngle = (hourMod12 * 30) + (state.minutes * 0.5);
+        const minuteAngle = state.minutes * 6;
+        const rawDiff = Math.abs(hourAngle - minuteAngle);
+        const smallerAngle = Math.min(rawDiff, 360 - rawDiff);
+        const reflexAngle = 360 - smallerAngle;
+
+        state.hourAngle = Number(hourAngle.toFixed(1));
+        state.minuteAngle = Number(minuteAngle.toFixed(1));
+        state.smallerAngle = Number(smallerAngle.toFixed(1));
+        state.reflexAngle = Number(reflexAngle.toFixed(1));
+      }
+
+      function classifyAngle(deg) {
+        if (deg === 0) return 'Zero';
+        if (deg < 90) return 'Acute';
+        if (deg === 90) return 'Right';
+        if (deg < 180) return 'Obtuse';
+        return 'Straight';
+      }
+
+      function formatDegrees(value) {
+        return value.toFixed(1) + '°';
+      }
+
+      function formatTime(hours, minutes) {
+        return hours + ':' + (minutes < 10 ? '0' + minutes : String(minutes));
+      }
+
+      /* ====================================================================
+         3. Environment & DOM Helpers
+         ==================================================================== */
+      function isEmbeddedFrame() {
+        try {
+          return Boolean(window.parent && window.parent !== window);
+        } catch (err) {
+          return true;
+        }
+      }
+
+      function prefersReducedMotion() {
+        try {
+          return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+        } catch (err) {
+          return false;
+        }
+      }
+
+      function getCssToken(name, fallback) {
+        try {
+          if (!name) return fallback || '';
+          const propName = name.startsWith('--') ? name : '--' + name;
+          const value = getComputedStyle(document.documentElement).getPropertyValue(propName).trim();
+          return value || fallback || '';
+        } catch (err) {
+          return fallback || '';
+        }
+      }
+
+      function setElementText(id, text) {
+        const element = document.getElementById(id);
+        if (element) element.textContent = text;
+      }
+
+      function renderFallbackError(containerId, error) {
+        console.error('Render error in ' + containerId + ':', error);
+        const container = document.getElementById(containerId);
+        if (!container) return;
+
+        const card = document.createElement('div');
+        card.className = 'error-fallback-card';
+        card.dataset.error = String((error && error.message) || error || 'unknown').slice(0, 160);
+        card.style.cssText = 'padding: 16px; background: var(--surface-dim, #f2f0f0); border-radius: 12px; text-align: center; color: var(--on-surface-variant, rgba(0,0,0,0.62));';
+
+        const heading = document.createElement('p');
+        heading.className = 'type-body';
+        heading.style.margin = '0';
+        heading.textContent = 'Visualization Unavailable';
+
+        const detail = document.createElement('p');
+        detail.className = 'type-caption';
+        detail.style.margin = '4px 0 0 0';
+        detail.textContent = 'Unable to render this module in the current browser context.';
+
+        card.append(heading, detail);
+        container.replaceChildren(card);
+      }
+
+      /* ====================================================================
+         4. Canvas Color & Drawing Functions
+         ==================================================================== */
+      function parseColorWithAlpha(colorStr, alpha) {
+        if (!colorStr) return null;
+        const color = colorStr.trim();
+
+        if (color.startsWith('#')) {
+          let hex = color.slice(1);
+          if (!/^[0-9a-fA-F]+$/.test(hex)) return null;
+          if (hex.length === 3 || hex.length === 4) {
+            hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
+          } else if (hex.length === 8) {
+            hex = hex.slice(0, 6);
+          } else if (hex.length !== 6) {
+            return null;
+          }
+          const num = parseInt(hex, 16);
+          return 'rgba(' + ((num >> 16) & 255) + ', ' + ((num >> 8) & 255) + ', ' + (num & 255) + ', ' + alpha + ')';
+        }
+
+        const rgbMatch = /^rgba?\(\s*(\d+(?:\.\d+)?)[,\s]+(\d+(?:\.\d+)?)[,\s]+(\d+(?:\.\d+)?)/i.exec(color);
+        if (rgbMatch) {
+          return 'rgba(' + rgbMatch[1] + ', ' + rgbMatch[2] + ', ' + rgbMatch[3] + ', ' + alpha + ')';
+        }
+        return null;
+      }
+
+      function fillWithAlpha(ctx, colorStr, alpha) {
+        const rgba = parseColorWithAlpha(colorStr, alpha);
+        if (rgba) {
+          ctx.fillStyle = rgba;
+          ctx.fill();
+          return;
+        }
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = colorStr;
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function strokeWithAlpha(ctx, colorStr, alpha) {
+        const rgba = parseColorWithAlpha(colorStr, alpha);
+        if (rgba) {
+          ctx.strokeStyle = rgba;
+          ctx.stroke();
+          return;
+        }
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = colorStr;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function readClockPalette() {
+        return {
+          onSurface: getCssToken('--on-surface', '#000000'),
+          variant: getCssToken('--on-surface-variant', 'rgba(0,0,0,0.62)'),
+          low: getCssToken('--on-surface-low', 'rgba(0,0,0,0.08)'),
+          surfaceDim: getCssToken('--surface-dim', '#f2f0f0'),
+          surfaceBright: getCssToken('--surface-bright', '#ffffff'),
+          accent: getCssToken('--accent-hand', '#2575fc')
+        };
+      }
+
+      function resizeCanvasToDisplaySize(canvas, ctx) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const width = canvas.clientWidth;
+        const height = canvas.clientHeight;
+        if (width < 10 || height < 10) return null;
+
+        const targetW = Math.round(width * dpr);
+        const targetH = Math.round(height * dpr);
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+        }
+
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, width, height);
+        return { width: width, height: height };
+      }
+
+      function drawDialFace(ctx, cx, cy, radius, palette) {
+        const dialGradient = ctx.createRadialGradient(
+          cx, cy - radius * 0.2, radius * 0.08,
+          cx, cy, radius
+        );
+        dialGradient.addColorStop(0, palette.surfaceBright);
+        dialGradient.addColorStop(1, palette.surfaceDim);
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+        ctx.fillStyle = dialGradient;
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = palette.low;
+        ctx.stroke();
+
+        // Inner subtle guide ring separating tick marks from numerals
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius - 18, 0, Math.PI * 2);
+        ctx.lineWidth = 1;
+        strokeWithAlpha(ctx, palette.onSurface, 0.05);
+      }
+
+      function drawDialTicksAndNumerals(ctx, cx, cy, radius, activeHour, palette) {
+        for (let i = 0; i < 60; i++) {
+          const angleRad = (i * 6 - 90) * DEG_TO_RAD;
+          const isHourTick = i % 5 === 0;
+          const outerR = radius - 6;
+          const innerR = isHourTick ? radius - 15 : radius - 10;
+
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(angleRad) * innerR, cy + Math.sin(angleRad) * innerR);
+          ctx.lineTo(cx + Math.cos(angleRad) * outerR, cy + Math.sin(angleRad) * outerR);
+          ctx.strokeStyle = isHourTick ? palette.onSurface : palette.variant;
+          ctx.lineWidth = isHourTick ? 2.2 : 1;
+          ctx.lineCap = 'round';
+          ctx.stroke();
+        }
+
+        const fontSize = radius < 112 ? 12 : 13;
+        const numeralRadius = radius - 26;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        for (let hour = 1; hour <= 12; hour++) {
+          const angleRad = (hour * 30 - 90) * DEG_TO_RAD;
+          const isCurrentHour = hour === activeHour;
+          ctx.fillStyle = isCurrentHour ? palette.accent : palette.onSurface;
+          ctx.font = (isCurrentHour ? '700 ' : '500 ') + fontSize + "px 'Google Sans Flex', system-ui, sans-serif";
+          ctx.fillText(
+            String(hour),
+            cx + Math.cos(angleRad) * numeralRadius,
+            cy + Math.sin(angleRad) * numeralRadius
+          );
+        }
+      }
+
+      function drawSectorWedge(ctx, cx, cy, wedgeRadius, startRad, spanDeg, weight, accentColor) {
+        if (weight <= 0.005 || spanDeg <= 0.05) return;
+
+        const endRad = startRad + spanDeg * DEG_TO_RAD;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, wedgeRadius, startRad, endRad, false);
+        ctx.closePath();
+        fillWithAlpha(ctx, accentColor, 0.20 * weight);
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, wedgeRadius, startRad, endRad, false);
+        ctx.lineWidth = 2;
+        strokeWithAlpha(ctx, accentColor, weight);
+      }
+
+      function drawClockHands(ctx, cx, cy, hourLen, minTipX, minTipY, hourRad, minRad, palette) {
+        ctx.save();
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.18)';
+        ctx.shadowBlur = 6;
+        ctx.shadowOffsetY = 2;
+
+        // Hour hand
+        ctx.beginPath();
+        ctx.moveTo(cx - Math.cos(hourRad) * 10, cy - Math.sin(hourRad) * 10);
+        ctx.lineTo(cx + Math.cos(hourRad) * hourLen, cy + Math.sin(hourRad) * hourLen);
+        ctx.strokeStyle = palette.onSurface;
+        ctx.lineWidth = 5;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+
+        // Minute hand shaft
+        ctx.beginPath();
+        ctx.moveTo(cx - Math.cos(minRad) * 14, cy - Math.sin(minRad) * 14);
+        ctx.lineTo(minTipX, minTipY);
+        ctx.strokeStyle = palette.accent;
+        ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      function drawAnglePill(ctx, cx, cy, radius, sectorR, hourRad, minRad, diffDeg, ccwDeg, tPos, displayDeg, palette) {
+        const posMidRad = hourRad + (diffDeg / 2) * DEG_TO_RAD;
+        const negMidRad = minRad + (ccwDeg / 2) * DEG_TO_RAD;
+        const posLabelR = diffDeg < 55 ? radius * 0.29 : sectorR * 0.64;
+        const negLabelR = ccwDeg < 55 ? radius * 0.29 : sectorR * 0.64;
+
+        const lxPos = cx + Math.cos(posMidRad) * posLabelR;
+        const lyPos = cy + Math.sin(posMidRad) * posLabelR;
+        const lxNeg = cx + Math.cos(negMidRad) * negLabelR;
+        const lyNeg = cy + Math.sin(negMidRad) * negLabelR;
+
+        // Linearly interpolate pill position across the dial during 180-deg side-flips
+        const lx = lxNeg + (lxPos - lxNeg) * tPos;
+        const ly = lyNeg + (lyPos - lyNeg) * tPos;
+        const labelText = formatDegrees(displayDeg);
+
+        ctx.font = "600 12px 'Google Sans Code', ui-monospace, monospace";
+        const pillW = ctx.measureText(labelText).width + 12;
+        const pillH = 22;
+
+        ctx.save();
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.12)';
+        ctx.shadowBlur = 6;
+        ctx.shadowOffsetY = 1;
+        ctx.beginPath();
+        if (typeof ctx.roundRect === 'function') {
+          ctx.roundRect(lx - pillW / 2, ly - pillH / 2, pillW, pillH, 11);
+        } else {
+          ctx.rect(lx - pillW / 2, ly - pillH / 2, pillW, pillH);
+        }
+        ctx.fillStyle = palette.surfaceBright;
+        ctx.fill();
+        ctx.restore();
+
+        ctx.lineWidth = 1;
+        strokeWithAlpha(ctx, palette.accent, 0.55);
+
+        ctx.fillStyle = palette.onSurface;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(labelText, lx, ly + 0.5);
+      }
+
+      function drawMinuteHandleAndPivot(ctx, cx, cy, minTipX, minTipY, emphasis, palette) {
+        if (emphasis > 0.01) {
+          ctx.beginPath();
+          ctx.arc(minTipX, minTipY, 8 + emphasis * 6, 0, Math.PI * 2);
+          fillWithAlpha(ctx, palette.accent, 0.18 * emphasis);
+        }
+
+        ctx.beginPath();
+        ctx.arc(minTipX, minTipY, 6 + emphasis * 1.6, 0, Math.PI * 2);
+        ctx.fillStyle = palette.surfaceBright;
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = palette.accent;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, 5.5, 0, Math.PI * 2);
+        ctx.fillStyle = palette.onSurface;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, 2, 0, Math.PI * 2);
+        ctx.fillStyle = palette.surfaceBright;
+        ctx.fill();
+      }
+
+      function renderClock() {
+        const canvas = document.getElementById('clockCanvas');
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          renderFallbackError('clock-zone', new Error('Canvas 2D context unavailable'));
+          return;
+        }
+
+        const size = resizeCanvasToDisplaySize(canvas, ctx);
+        if (!size) return;
+
+        const cx = size.width / 2;
+        const cy = size.height / 2;
+        const radius = Math.max(40, Math.min(size.width, size.height) * 0.45);
+        dialGeometry = { cx: cx, cy: cy, radius: radius };
+
+        const palette = readClockPalette();
+        drawDialFace(ctx, cx, cy, radius, palette);
+        drawDialTicksAndNumerals(ctx, cx, cy, radius, state.hours, palette);
+
+        const curHourDeg = normalizeDegrees(animation.hourAngle);
+        const curMinDeg = normalizeDegrees(animation.minuteAngle);
+        const rawDiff = Math.abs(curHourDeg - curMinDeg);
+        const displaySmallerAngle = Number(Math.min(rawDiff, 360 - rawDiff).toFixed(1));
+
+        const hourRad = (curHourDeg - 90) * DEG_TO_RAD;
+        const minRad = (curMinDeg - 90) * DEG_TO_RAD;
+        const diffDeg = (curMinDeg - curHourDeg + 360) % 360;
+        const ccwDeg = (360 - diffDeg) % 360;
+
+        const sectorR = radius * 0.48;
+        const hourLen = radius * 0.44;
+        const minLen = radius * 0.67;
+        const minTipX = cx + Math.cos(minRad) * minLen;
+        const minTipY = cy + Math.sin(minRad) * minLen;
+
+        const tPos = smoothstep((animation.sideMix + 1) / 2);
+        const tNeg = 1 - tPos;
+
+        if (displaySmallerAngle > 0.05) {
+          drawSectorWedge(ctx, cx, cy, sectorR * (0.86 + 0.14 * tPos), hourRad, diffDeg, tPos, palette.accent);
+          drawSectorWedge(ctx, cx, cy, sectorR * (0.86 + 0.14 * tNeg), minRad, ccwDeg, tNeg, palette.accent);
+        }
+
+        // Draw hands before the pill (so hand strokes never cut through text) and tip handle last
+        drawClockHands(ctx, cx, cy, hourLen, minTipX, minTipY, hourRad, minRad, palette);
+        drawAnglePill(ctx, cx, cy, radius, sectorR, hourRad, minRad, diffDeg, ccwDeg, tPos, displaySmallerAngle, palette);
+        drawMinuteHandleAndPivot(ctx, cx, cy, minTipX, minTipY, animation.handleEmphasis, palette);
+      }
+
+      /* ====================================================================
+         5. Metrics & Slider Visual Sync
+         ==================================================================== */
+      function renderMetrics() {
+        const timeStr = formatTime(state.hours, state.minutes);
+        const angleClass = classifyAngle(state.smallerAngle);
+        const hourMod12 = state.hours % 12;
+        const rawDiff = Math.abs(state.hourAngle - state.minuteAngle);
+
+        setElementText('digitalTimeVal', timeStr);
+
+        const badge = document.getElementById('angleClassBadge');
+        if (badge) {
+          badge.textContent = angleClass;
+          badge.setAttribute('data-angle-type', angleClass.toLowerCase());
+          if (angleClass !== lastAngleClass && !prefersReducedMotion()) {
+            badge.classList.remove('is-popping');
+            void badge.offsetWidth;
+            badge.classList.add('is-popping');
+          }
+          lastAngleClass = angleClass;
+        }
+
+        setElementText('smallerAngleVal', formatDegrees(state.smallerAngle));
+        setElementText('reflexAngleVal', formatDegrees(state.reflexAngle));
+        setElementText('hourAngleVal', formatDegrees(state.hourAngle));
+        setElementText('hourAngleEq', '(' + hourMod12 + ' × 30°) + (' + state.minutes + ' × 0.5°)');
+        setElementText('minuteAngleVal', formatDegrees(state.minuteAngle));
+        setElementText('minuteAngleEq', state.minutes + ' × 6°');
+        setElementText('diffAngleVal', formatDegrees(state.smallerAngle));
+
+        const diffEq = rawDiff > 180
+          ? '360° − |' + formatDegrees(state.hourAngle) + ' − ' + formatDegrees(state.minuteAngle) + '|'
+          : '|' + formatDegrees(state.hourAngle) + ' − ' + formatDegrees(state.minuteAngle) + '|';
+        setElementText('diffAngleEq', diffEq);
+
+        const canvas = document.getElementById('clockCanvas');
+        if (canvas) {
+          canvas.setAttribute(
+            'aria-label',
+            'Analog clock showing ' + timeStr + ' with a ' + state.smallerAngle.toFixed(1) + ' degree ' +
+            angleClass.toLowerCase() + ' angle. Drag the minute hand, use arrow keys, or adjust sliders to change time.'
+          );
+        }
+      }
+
+      function applySliderVisuals(hourVal, minVal, isHoursSettled, isMinutesSettled) {
+        const hoursSlider = document.getElementById('hoursSlider');
+        const minutesSlider = document.getElementById('minutesSlider');
+
+        if (hoursSlider) {
+          if (isHoursSettled) {
+            const targetH = String(state.hours);
+            if (hoursSlider.step !== '1') hoursSlider.step = '1';
+            if (hoursSlider.value !== targetH) hoursSlider.value = targetH;
+          } else if (activeUserSlider !== 'hours') {
+            if (hoursSlider.step !== 'any') hoursSlider.step = 'any';
+            hoursSlider.value = hourVal.toFixed(3);
+          }
+          const ratioH = Math.max(0, Math.min(1, (hourVal - 1) / 11));
+          hoursSlider.style.setProperty('--progress', (ratioH * 100).toFixed(2) + '%');
+          hoursSlider.style.setProperty('--progress-ratio', ratioH.toFixed(6));
+        }
+        setElementText('hoursSlider-val', String(clampInt(Math.round(hourVal), 1, 12, state.hours)));
+
+        if (minutesSlider) {
+          if (isMinutesSettled) {
+            const targetM = String(state.minutes);
+            if (minutesSlider.step !== '1') minutesSlider.step = '1';
+            if (minutesSlider.value !== targetM) minutesSlider.value = targetM;
+          } else if (activeUserSlider !== 'minutes') {
+            if (minutesSlider.step !== 'any') minutesSlider.step = 'any';
+            minutesSlider.value = minVal.toFixed(3);
+          }
+          const ratioM = Math.max(0, Math.min(1, minVal / 59));
+          minutesSlider.style.setProperty('--progress', (ratioM * 100).toFixed(2) + '%');
+          minutesSlider.style.setProperty('--progress-ratio', ratioM.toFixed(6));
+        }
+        setElementText('minutesSlider-val', String(clampInt(Math.round(minVal), 0, 59, state.minutes)));
+      }
+
+      function syncControlMetadata() {
+        const hoursSlider = document.getElementById('hoursSlider');
+        const minutesSlider = document.getElementById('minutesSlider');
+
+        if (hoursSlider) {
+          hoursSlider.setAttribute('aria-valuetext', state.hours + (state.hours === 1 ? ' hour' : ' hours'));
+        }
+        if (minutesSlider) {
+          minutesSlider.setAttribute('aria-valuetext', state.minutes + (state.minutes === 1 ? ' minute' : ' minutes'));
+        }
+
+        document.querySelectorAll('[data-preset-h]').forEach(function (button) {
+          const presetH = Number(button.getAttribute('data-preset-h'));
+          const presetM = Number(button.getAttribute('data-preset-m'));
+          button.setAttribute('aria-pressed', (presetH === state.hours && presetM === state.minutes) ? 'true' : 'false');
+        });
+      }
+
+      function announceCurrentTime() {
+        const liveRegion = document.getElementById('clockLiveRegion');
+        if (!liveRegion) return;
+        const timeStr = formatTime(state.hours, state.minutes);
+        const angleClass = classifyAngle(state.smallerAngle).toLowerCase();
+        liveRegion.textContent = timeStr + ', ' + state.smallerAngle.toFixed(1) + ' degrees, ' + angleClass + ' angle';
+      }
+
+      /* ====================================================================
+         6. Animation Loop
+         ==================================================================== */
+      function updateSectorSideTarget(curDiffDeg, snapImmediately) {
+        const nextSide = curDiffDeg <= 180 ? 1 : -1;
+        const prevDiffDeg = animation.lastDiffDeg;
+        animation.lastDiffDeg = curDiffDeg;
+
+        if (nextSide !== animation.targetSide) {
+          // Cross-fade only across 180 deg; snaps at 0 deg prevent flashing the reflex circle
+          const delta = shortestAngleDelta(prevDiffDeg, curDiffDeg);
+          const midpoint = normalizeDegrees(prevDiffDeg + delta / 2);
+          const crossed180 = midpoint > 90 && midpoint < 270;
+
+          animation.targetSide = nextSide;
+          if (snapImmediately || !crossed180 || prefersReducedMotion()) {
+            animation.sideMix = nextSide;
+          }
+        } else if (snapImmediately) {
+          animation.sideMix = nextSide;
+        }
+      }
+
+      function stepClockAnimation(timestampMs) {
+        animation.rafId = null;
+        const dt = animation.lastFrameMs ? Math.min((timestampMs - animation.lastFrameMs) / 1000, 0.05) : 0.016;
+        animation.lastFrameMs = timestampMs;
+
+        const reduce = prefersReducedMotion();
+        const angleEase = reduce ? 1 : 1 - Math.exp(-dt * 18);
+        const sideEase = reduce ? 1 : 1 - Math.exp(-dt * 15);
+        const sliderEase = reduce ? 1 : 1 - Math.exp(-dt * 16);
+        const handleEase = reduce ? 1 : 1 - Math.exp(-dt * 20);
+
+        let needsMoreFrames = false;
+
+        const deltaHour = shortestAngleDelta(animation.hourAngle, state.hourAngle);
+        if (Math.abs(deltaHour) < 0.05) {
+          animation.hourAngle = state.hourAngle;
+        } else {
+          animation.hourAngle = normalizeDegrees(animation.hourAngle + deltaHour * angleEase);
+          needsMoreFrames = true;
+        }
+
+        const deltaMin = shortestAngleDelta(animation.minuteAngle, state.minuteAngle);
+        if (Math.abs(deltaMin) < 0.05) {
+          animation.minuteAngle = state.minuteAngle;
+        } else {
+          animation.minuteAngle = normalizeDegrees(animation.minuteAngle + deltaMin * angleEase);
+          needsMoreFrames = true;
+        }
+
+        const curDiffDeg = (normalizeDegrees(animation.minuteAngle) - normalizeDegrees(animation.hourAngle) + 360) % 360;
+        updateSectorSideTarget(curDiffDeg, false);
+
+        const deltaSide = animation.targetSide - animation.sideMix;
+        if (Math.abs(deltaSide) < 0.008) {
+          animation.sideMix = animation.targetSide;
+        } else {
+          animation.sideMix += deltaSide * sideEase;
+          needsMoreFrames = true;
+        }
+
+        let isHoursSettled = true;
+        const deltaSliderH = state.hours - animation.sliderHours;
+        if (activeUserSlider === 'hours' || reduce || Math.abs(deltaSliderH) < 0.02) {
+          animation.sliderHours = state.hours;
+        } else {
+          animation.sliderHours += deltaSliderH * sliderEase;
+          isHoursSettled = false;
+          needsMoreFrames = true;
+        }
+
+        let isMinutesSettled = true;
+        const deltaSliderM = state.minutes - animation.sliderMinutes;
+        if (activeUserSlider === 'minutes' || reduce || Math.abs(deltaSliderM) < 0.03) {
+          animation.sliderMinutes = state.minutes;
+        } else {
+          animation.sliderMinutes += deltaSliderM * sliderEase;
+          isMinutesSettled = false;
+          needsMoreFrames = true;
+        }
+
+        applySliderVisuals(animation.sliderHours, animation.sliderMinutes, isHoursSettled, isMinutesSettled);
+
+        const deltaHandle = animation.targetHandleEmphasis - animation.handleEmphasis;
+        if (Math.abs(deltaHandle) < 0.01) {
+          animation.handleEmphasis = animation.targetHandleEmphasis;
+        } else {
+          animation.handleEmphasis += deltaHandle * handleEase;
+          needsMoreFrames = true;
+        }
+
+        try {
+          renderClock();
+        } catch (err) {
+          renderFallbackError('clock-zone', err);
+          return;
+        }
+
+        if (needsMoreFrames) {
+          animation.rafId = requestAnimationFrame(stepClockAnimation);
+        } else {
+          animation.lastFrameMs = 0;
+        }
+      }
+
+      function requestAnimationFrameLoop() {
+        if (animation.rafId !== null) return;
+        animation.lastFrameMs = 0;
+        animation.rafId = requestAnimationFrame(stepClockAnimation);
+      }
+
+      function scheduleRender(animateHands, animateSliders) {
+        const reduce = prefersReducedMotion();
+
+        if (!animateHands || reduce) {
+          animation.hourAngle = state.hourAngle;
+          animation.minuteAngle = state.minuteAngle;
+          const instantDiff = (normalizeDegrees(state.minuteAngle) - normalizeDegrees(state.hourAngle) + 360) % 360;
+          updateSectorSideTarget(instantDiff, animateHands === false && !animateSliders);
+        }
+
+        if (animateSliders === false || reduce) {
+          if (activeUserSlider !== 'hours' && animateSliders === false) animation.sliderHours = state.hours;
+          if (activeUserSlider !== 'minutes' && animateSliders === false) animation.sliderMinutes = state.minutes;
+          if (reduce) {
+            animation.sliderHours = state.hours;
+            animation.sliderMinutes = state.minutes;
+          }
+          applySliderVisuals(animation.sliderHours, animation.sliderMinutes, true, true);
+        }
+
+        requestAnimationFrameLoop();
+      }
+
+      function setHandleEmphasis(target) {
+        animation.targetHandleEmphasis = target;
+        if (prefersReducedMotion()) {
+          animation.handleEmphasis = target;
+        }
+        requestAnimationFrameLoop();
+      }
+
+      /* ====================================================================
+         7. State Management & Persistence
+         ==================================================================== */
+      function updateVisuals(animateHands, animateSliders) {
+        computeClockAngles();
+        try {
+          renderMetrics();
+        } catch (err) {
+          renderFallbackError('metrics-zone', err);
+        }
+        scheduleRender(animateHands !== false, animateSliders !== false);
+      }
+
+      function saveState() {
+        const payload = { hours: state.hours, minutes: state.minutes };
+        if (window.pageVault && typeof window.pageVault.save === 'function') {
+          window.pageVault.save('viz.state', payload).catch(function () { });
+        }
+        if (!isEmbeddedFrame()) {
+          try {
+            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+          } catch (err) {
+            // Ignore when storage is blocked or unavailable
+          }
+        }
+      }
+
+      function setTime(hours, minutes, options) {
+        const opts = options || {};
+        state.hours = clampInt(hours, 1, 12, DEFAULT_HOURS);
+        state.minutes = clampInt(minutes, 0, 59, DEFAULT_MINUTES);
+        syncControlMetadata();
+        updateVisuals(opts.animate !== false, opts.animateSliders !== false);
+        if (opts.announce) announceCurrentTime();
+        if (opts.persist !== false) saveState();
+      }
+
+      function stepByMinutes(deltaMinutes) {
+        const currentTotal = (state.hours % 12) * 60 + state.minutes;
+        const nextTotal = ((currentTotal + deltaMinutes) % 720 + 720) % 720;
+        const nextHour = Math.floor(nextTotal / 60) || 12;
+        const nextMinute = nextTotal % 60;
+        setTime(nextHour, nextMinute, { persist: true, announce: true, animate: true, animateSliders: true });
+      }
+
+      function applySavedState(raw) {
+        let data = raw;
+        if (typeof data === 'string') {
+          try {
+            data = JSON.parse(data);
+          } catch (err) {
+            return false;
+          }
+        }
+        if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+        if (typeof data.hours !== 'number' || typeof data.minutes !== 'number') return false;
+
+        const hours = data.hours;
+        const minutes = data.minutes;
+        if (!Number.isInteger(hours) || hours < 1 || hours > 12 ||
+          !Number.isInteger(minutes) || minutes < 0 || minutes > 59) {
+          return false;
+        }
+
+        setTime(hours, minutes, { persist: false, announce: false, animate: false, animateSliders: false });
+        return true;
+      }
+
+      /* ====================================================================
+         8. User Interactions & Environment Observers
+         ==================================================================== */
+      function bindSliderLifecycle(sliderEl, sliderName) {
+        if (!sliderEl) return;
+
+        const beginControl = function () {
+          activeUserSlider = sliderName;
+          if (sliderEl.step !== '1') sliderEl.step = '1';
+          if (sliderName === 'hours') {
+            animation.sliderHours = state.hours;
+          } else {
+            animation.sliderMinutes = state.minutes;
+          }
+        };
+
+        const endControl = function () {
+          if (activeUserSlider === sliderName) activeUserSlider = null;
+        };
+
+        sliderEl.addEventListener('pointerdown', beginControl);
+        sliderEl.addEventListener('touchstart', beginControl, { passive: true });
+        sliderEl.addEventListener('focus', beginControl);
+        window.addEventListener('pointerup', endControl);
+        window.addEventListener('pointercancel', endControl);
+        sliderEl.addEventListener('blur', endControl);
+      }
+
+      function initSliderControls() {
+        const hoursSlider = document.getElementById('hoursSlider');
+        const minutesSlider = document.getElementById('minutesSlider');
+
+        if (hoursSlider) {
+          bindSliderLifecycle(hoursSlider, 'hours');
+          hoursSlider.addEventListener('input', function (event) {
+            const hours = parseInt(event.target.value, 10);
+            if (!Number.isInteger(hours)) return;
+
+            animation.sliderHours = hours;
+            const minutesSettled = activeUserSlider === 'minutes' || Math.abs(state.minutes - animation.sliderMinutes) < 0.03;
+            applySliderVisuals(hours, animation.sliderMinutes, true, minutesSettled);
+            setTime(hours, state.minutes, { persist: true, announce: false, animate: true, animateSliders: true });
+          });
+        }
+
+        if (minutesSlider) {
+          bindSliderLifecycle(minutesSlider, 'minutes');
+          minutesSlider.addEventListener('input', function (event) {
+            const minutes = parseInt(event.target.value, 10);
+            if (!Number.isInteger(minutes)) return;
+
+            animation.sliderMinutes = minutes;
+            const hoursSettled = activeUserSlider === 'hours' || Math.abs(state.hours - animation.sliderHours) < 0.02;
+            applySliderVisuals(animation.sliderHours, minutes, hoursSettled, true);
+            setTime(state.hours, minutes, { persist: true, announce: false, animate: true, animateSliders: true });
+          });
+        }
+      }
+
+      function initPresetAndResetButtons() {
+        document.querySelectorAll('[data-preset-h]').forEach(function (button) {
+          button.addEventListener('click', function () {
+            activeUserSlider = null;
+            const hours = parseInt(button.getAttribute('data-preset-h'), 10);
+            const minutes = parseInt(button.getAttribute('data-preset-m'), 10);
+            if (Number.isInteger(hours) && Number.isInteger(minutes)) {
+              setTime(hours, minutes, { persist: true, announce: true, animate: true, animateSliders: true });
+            }
+          });
+        });
+
+        const resetBtn = document.getElementById('resetBtn');
+        if (resetBtn) {
+          resetBtn.addEventListener('click', function () {
+            activeUserSlider = null;
+            setTime(DEFAULT_HOURS, DEFAULT_MINUTES, { persist: true, announce: true, animate: true, animateSliders: true });
+          });
+        }
+      }
+
+      function initClockInteraction() {
+        const canvas = document.getElementById('clockCanvas');
+        if (!canvas) return;
+
+        let isDragging = false;
+        let activePointerId = null;
+        let lastMinute = state.minutes;
+
+        function getPointerOffset(event) {
+          const rect = canvas.getBoundingClientRect();
+          const x = event.clientX - rect.left - rect.width / 2;
+          const y = event.clientY - rect.top - rect.height / 2;
+          return { x: x, y: y, distance: Math.hypot(x, y) };
+        }
+
+        function updateTimeFromPointer(event, allowHourWrap, animateHands) {
+          const point = getPointerOffset(event);
+          if (point.distance < 10) return;
+
+          let degrees = Math.atan2(point.y, point.x) * RAD_TO_DEG + 90;
+          if (degrees < 0) degrees += 360;
+          const nextMinute = Math.round(degrees / 6) % 60;
+
+          if (nextMinute !== lastMinute) {
+            let nextHour = state.hours;
+            if (allowHourWrap) {
+              const delta = nextMinute - lastMinute;
+              if (delta < -30) {
+                nextHour = state.hours === 12 ? 1 : state.hours + 1;
+              } else if (delta > 30) {
+                nextHour = state.hours === 1 ? 12 : state.hours - 1;
+              }
+            }
+            lastMinute = nextMinute;
+            setTime(nextHour, nextMinute, { persist: false, announce: false, animate: animateHands });
+          }
+        }
+
+        canvas.addEventListener('pointerdown', function (event) {
+          if (event.pointerType === 'mouse' && event.button !== 0) return;
+          const point = getPointerOffset(event);
+          if (point.distance > dialGeometry.radius + 16) return;
+
+          activeUserSlider = null;
+          isDragging = true;
+          activePointerId = event.pointerId;
+          lastMinute = state.minutes;
+          canvas.classList.add('is-dragging');
+          setHandleEmphasis(1);
+
+          if (typeof canvas.setPointerCapture === 'function') {
+            try { canvas.setPointerCapture(event.pointerId); } catch (err) { }
+          }
+          updateTimeFromPointer(event, false, true);
+        });
+
+        canvas.addEventListener('pointermove', function (event) {
+          if (isDragging) {
+            if (activePointerId !== null && event.pointerId !== activePointerId) return;
+            updateTimeFromPointer(event, true, false);
+            return;
+          }
+
+          const point = getPointerOffset(event);
+          const isOverDial = point.distance <= dialGeometry.radius + 16 && point.distance >= 10;
+          canvas.classList.toggle('is-hover-dial', isOverDial);
+          setHandleEmphasis(isOverDial ? 0.55 : 0);
+        });
+
+        canvas.addEventListener('pointerleave', function () {
+          if (!isDragging) {
+            canvas.classList.remove('is-hover-dial');
+            setHandleEmphasis(0);
+          }
+        });
+
+        function finishDrag(event) {
+          if (!isDragging) return;
+          if (event && activePointerId !== null && event.pointerId !== undefined && event.pointerId !== activePointerId) {
+            return;
+          }
+          isDragging = false;
+          activePointerId = null;
+          canvas.classList.remove('is-dragging');
+          setHandleEmphasis(0);
+
+          if (event && typeof canvas.releasePointerCapture === 'function' && event.pointerId !== undefined) {
+            try { canvas.releasePointerCapture(event.pointerId); } catch (err) { }
+          }
+          saveState();
+        }
+
+        canvas.addEventListener('pointerup', finishDrag);
+        canvas.addEventListener('pointercancel', finishDrag);
+        canvas.addEventListener('lostpointercapture', finishDrag);
+
+        canvas.addEventListener('keydown', function (event) {
+          const minuteStep = event.shiftKey ? 5 : 1;
+          if (event.key === 'ArrowRight' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            stepByMinutes(minuteStep);
+          } else if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') {
+            event.preventDefault();
+            stepByMinutes(-minuteStep);
+          } else if (event.key === 'PageUp') {
+            event.preventDefault();
+            stepByMinutes(60);
+          } else if (event.key === 'PageDown') {
+            event.preventDefault();
+            stepByMinutes(-60);
+          }
+        });
+      }
+
+      function initEnvironmentObservers() {
+        if (typeof MutationObserver === 'function') {
+          new MutationObserver(requestAnimationFrameLoop).observe(document.documentElement, {
+            attributes: true,
+            attributeFilter: ['data-theme']
+          });
+        }
+
+        if (document.fonts && document.fonts.ready) {
+          document.fonts.ready.then(requestAnimationFrameLoop).catch(function () { });
+        }
+
+        const viewport = document.querySelector('.clock-viewport');
+        if (typeof ResizeObserver === 'function' && viewport) {
+          new ResizeObserver(requestAnimationFrameLoop).observe(viewport);
+        } else {
+          window.addEventListener('resize', requestAnimationFrameLoop);
+        }
+
+        if (isEmbeddedFrame()) {
+          const postResizeHeight = function () {
+            const root = document.querySelector('.app') || document.body;
+            if (!root) return;
+            const height = Math.ceil(Math.max(root.getBoundingClientRect().bottom, root.scrollHeight));
+            try {
+              window.parent.postMessage({ type: 'widget-resize', height: height }, '*');
+            } catch (err) { }
+          };
+          window.addEventListener('load', function () { setTimeout(postResizeHeight, 120); });
+          if (typeof ResizeObserver === 'function') {
+            new ResizeObserver(postResizeHeight).observe(document.documentElement);
+          }
+        }
+      }
+
+      async function hydrateInitialState() {
+        let restored = false;
+
+        if (window.pageVault) {
+          if (typeof window.pageVault.onRestore === 'function') {
+            window.pageVault.onRestore(async function () {
+              const restoredState = await window.pageVault.load('viz.state');
+              if (restoredState !== undefined) applySavedState(restoredState);
+            });
+          }
+          try {
+            await window.pageVault.ready;
+            const hostSaved = await window.pageVault.load('viz.state');
+            if (hostSaved !== undefined && applySavedState(hostSaved)) {
+              restored = true;
+            }
+          } catch (err) { }
+        }
+
+        if (!restored && !isEmbeddedFrame()) {
+          try {
+            const localSaved = window.localStorage.getItem(STORAGE_KEY);
+            if (localSaved && applySavedState(localSaved)) {
+              restored = true;
+            }
+          } catch (err) { }
+        }
+
+        if (!restored) {
+          syncControlMetadata();
+          updateVisuals(false, false);
+        }
+      }
+
+      initSliderControls();
+      initPresetAndResetButtons();
+      initClockInteraction();
+      initEnvironmentObservers();
+      hydrateInitialState();
+    })();
+  </script>
+</body>
+
+</html>

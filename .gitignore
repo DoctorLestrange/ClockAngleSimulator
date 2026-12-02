@@ -1,0 +1,20 @@
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor directories
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Build / temporary artifacts
+_site/
+dist/
+build/
+coverage/
+node_modules/
+*.log
+.env
+.env.*
